@@ -1,5 +1,5 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { AppShell } from "@/components/app-shell";
+import { Landing } from "@/components/landing";
 import { getPublicMenu } from "@/lib/shop-api";
 import { menuJsonLd, type MenuOfferSource } from "@/lib/venue";
 
@@ -69,7 +69,7 @@ function Home() {
           </ul>
         </article>
       </noscript>
-      <AppShell />
+      <Landing />
     </>
   );
 }

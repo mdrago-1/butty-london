@@ -24,6 +24,14 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Open Sauce";
+  src: url("/fonts/OpenSauceSans-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
   --color-butty-yellow: #ffe05e;
   --color-butty-red: #ff3131;
