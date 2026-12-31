@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { PUBLIC_PAGE_HEADERS } from "@/lib/public-cache";
 
 export const Route = createFileRoute("/menu")({
+  headers: () => PUBLIC_PAGE_HEADERS,
   head: () => ({
     meta: [
       { title: "Menu — Butty & Co." },

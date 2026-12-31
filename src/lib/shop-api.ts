@@ -2,6 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { STAMPS_FOR_REWARD } from "@/lib/loyalty";
 import {
+  PUBLIC_SHOP_CACHE_CONTROL,
+  PUBLIC_SHOP_CACHE_SECONDS,
+  createTtlCache,
+} from "@/lib/public-cache";
+import {
   drinkSubgroupToStore,
   DRINK_ADDONS,
   drinkGroupHasAddons,
@@ -137,105 +142,177 @@ function rowToOrder(o: OrderRow, lines: LineRow[]): Order {
   };
 }
 
-export type ShopSnapshot = {
+export type PublicShopSnapshot = {
   menu: MenuItem[];
   shopOpen: boolean;
   specialsPaused: boolean;
   renovating: boolean;
+};
+
+export type ShopSnapshot = PublicShopSnapshot & {
   orders: Order[];
 };
 
-export const getPublicMenu = createServerFn({ method: "GET" }).handler(
-  async (): Promise<{
+export type PublicMenu = {
+  renovating: boolean;
+  items: {
+    section: string;
+    name: string;
+    desc: string;
+    price: number;
+    soldOut: boolean;
+  }[];
+};
+
+const publicShopCache = createTtlCache<PublicShopSnapshot>(
+  PUBLIC_SHOP_CACHE_SECONDS * 1000,
+);
+
+export function invalidatePublicShopCache() {
+  publicShopCache.clear();
+}
+
+async function setPublicCacheHeaders() {
+  const { setResponseHeaders } = await import("@tanstack/react-start/server");
+  setResponseHeaders(
+    new Headers({
+      "Cache-Control": PUBLIC_SHOP_CACHE_CONTROL,
+    }),
+  );
+}
+
+async function setNoStoreHeaders() {
+  const { setResponseHeaders } = await import("@tanstack/react-start/server");
+  setResponseHeaders(new Headers({ "Cache-Control": "no-store" }));
+}
+
+async function loadPublicShopSnapshot(): Promise<PublicShopSnapshot> {
+  const cached = publicShopCache.get();
+  if (cached) return cached;
+  const sql = await getSql();
+  const items = await sql<MenuRow>`
+    select id, section, name, description, price, avail_from, avail_to,
+           sold_out, veg, allergens, removable, extras, photo, subgroup
+    from menu_items
+    order by section, sort_order, name
+  `;
+  const settings = await sql<{
+    online_orders: boolean;
+    specials_on: boolean;
     renovating: boolean;
-    items: {
-      section: string;
-      name: string;
-      desc: string;
-      price: number;
-      soldOut: boolean;
-    }[];
-  }> => {
-    const sql = await getSql();
-    const items = await sql<{
-      section: string;
-      name: string;
-      description: string;
-      price: unknown;
-      sold_out: boolean;
-    }>`
-      select section, name, description, price, sold_out
-      from menu_items
-      order by section, sort_order, name
-    `;
-    const settings = await sql<{ renovating: boolean }>`
-      select renovating from shop_settings where id = 1
-    `;
+  }>`select online_orders, specials_on, renovating from shop_settings where id = 1`;
+  const s = settings[0];
+  const snap: PublicShopSnapshot = {
+    menu: items.map(rowToItem),
+    shopOpen: s ? !!s.online_orders : true,
+    specialsPaused: s ? !s.specials_on : false,
+    renovating: s ? !!s.renovating : true,
+  };
+  publicShopCache.set(snap);
+  return snap;
+}
+
+async function loadOrders(): Promise<Order[]> {
+  const sql = await getSql();
+  const orderRows = await sql<OrderRow>`
+    select id, order_no, ticket_name, collect_time, stage, collected,
+           collected_at, paid, created_at, points_earned, discount_gbp,
+           coalesce(source, 'app') as source,
+           taken_by, taken_by_name, coalesce(voided, false) as voided
+    from orders
+    where paid = true
+      and coalesce(voided, false) = false
+      and (collected = false or created_at > now() - interval '2 days')
+    order by created_at desc
+    limit 80
+  `;
+  return attachLines(orderRows);
+}
+
+async function attachLines(orderRows: OrderRow[]): Promise<Order[]> {
+  const sql = await getSql();
+  const ids = orderRows.map((o) => o.id);
+  let lineRows: LineRow[] = [];
+  if (ids.length > 0) {
+    const ph = ids.map((_, i) => `$${i + 1}`).join(",");
+    lineRows = await sql.query<LineRow>(
+      `select order_id, item_id, name, qty, unit_price, line_price, mods
+       from order_lines where order_id in (${ph})`,
+      ids,
+    );
+  }
+  const linesByOrder = new Map<string, LineRow[]>();
+  for (const l of lineRows) {
+    const arr = linesByOrder.get(l.order_id) ?? [];
+    arr.push(l);
+    linesByOrder.set(l.order_id, arr);
+  }
+  return orderRows.map((o) => rowToOrder(o, linesByOrder.get(o.id) ?? []));
+}
+
+export const getPublicMenu = createServerFn({ method: "GET" }).handler(
+  async (): Promise<PublicMenu> => {
+    await setPublicCacheHeaders();
+    const snap = await loadPublicShopSnapshot();
     return {
-      renovating: settings[0] ? !!settings[0].renovating : true,
-      items: items.map((r) => ({
-        section: r.section,
-        name: r.name,
-        desc: r.description,
-        price: num(r.price),
-        soldOut: !!r.sold_out,
+      renovating: snap.renovating,
+      items: snap.menu.map((item) => ({
+        section: item.section,
+        name: item.name,
+        desc: item.desc,
+        price: item.price,
+        soldOut: item.soldOut,
       })),
     };
   },
 );
 
-export const getShopSnapshot = createServerFn({ method: "GET" }).handler(
-  async (): Promise<ShopSnapshot> => {
-    const sql = await getSql();
-    const items = await sql<MenuRow>`
-      select id, section, name, description, price, avail_from, avail_to,
-             sold_out, veg, allergens, removable, extras, photo, subgroup
-      from menu_items
-      order by section, sort_order, name
-    `;
-    const settings = await sql<{
-      online_orders: boolean;
-      specials_on: boolean;
-      renovating: boolean;
-    }>`select online_orders, specials_on, renovating from shop_settings where id = 1`;
-    const orderRows = await sql<OrderRow>`
-      select id, order_no, ticket_name, collect_time, stage, collected,
-             collected_at, paid, created_at, points_earned, discount_gbp,
-             coalesce(source, 'app') as source,
-             taken_by, taken_by_name, coalesce(voided, false) as voided
-      from orders
-      where paid = true
-        and coalesce(voided, false) = false
-        and (collected = false or created_at > now() - interval '2 days')
-      order by created_at desc
-      limit 80
-    `;
-    const ids = orderRows.map((o) => o.id);
-    let lineRows: LineRow[] = [];
-    if (ids.length > 0) {
-      const ph = ids.map((_, i) => `$${i + 1}`).join(",");
-      lineRows = await sql.query<LineRow>(
-        `select order_id, item_id, name, qty, unit_price, line_price, mods
-         from order_lines where order_id in (${ph})`,
-        ids,
-      );
-    }
-    const linesByOrder = new Map<string, LineRow[]>();
-    for (const l of lineRows) {
-      const arr = linesByOrder.get(l.order_id) ?? [];
-      arr.push(l);
-      linesByOrder.set(l.order_id, arr);
-    }
-    const s = settings[0];
-    return {
-      menu: items.map(rowToItem),
-      shopOpen: s ? !!s.online_orders : true,
-      specialsPaused: s ? !s.specials_on : false,
-      renovating: s ? !!s.renovating : true,
-      orders: orderRows.map((o) => rowToOrder(o, linesByOrder.get(o.id) ?? [])),
-    };
+export const getPublicShopSnapshot = createServerFn({ method: "GET" }).handler(
+  async (): Promise<PublicShopSnapshot> => {
+    await setPublicCacheHeaders();
+    return loadPublicShopSnapshot();
   },
 );
+
+export const getShopSnapshot = createServerFn({ method: "GET" })
+  .middleware([kitchenMiddleware])
+  .handler(async (): Promise<ShopSnapshot> => {
+    await setNoStoreHeaders();
+    const [pub, orders] = await Promise.all([
+      loadPublicShopSnapshot(),
+      loadOrders(),
+    ]);
+    return { ...pub, orders };
+  });
+
+export const getTrackedOrders = createServerFn({ method: "GET" })
+  .validator((input: { nos: number[] }) => input)
+  .handler(async ({ data }): Promise<Order[]> => {
+    await setNoStoreHeaders();
+    const nos = [
+      ...new Set(
+        (Array.isArray(data.nos) ? data.nos : [])
+          .map((n) => Math.round(Number(n)))
+          .filter((n) => Number.isFinite(n) && n > 0),
+      ),
+    ].slice(0, 40);
+    if (nos.length === 0) return [];
+    const sql = await getSql();
+    const ph = nos.map((_, i) => `$${i + 1}`).join(",");
+    const orderRows = await sql.query<OrderRow>(
+      `select id, order_no, ticket_name, collect_time, stage, collected,
+              collected_at, paid, created_at, points_earned, discount_gbp,
+              coalesce(source, 'app') as source,
+              taken_by, taken_by_name, coalesce(voided, false) as voided
+       from orders
+       where paid = true
+         and coalesce(voided, false) = false
+         and order_no in (${ph})
+       order by created_at desc`,
+      nos,
+    );
+    return attachLines(orderRows);
+  });
 
 type PlaceInput = {
   lines: OrderLine[];
@@ -614,6 +691,7 @@ export const toggleSoldOut = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const sql = await getSql();
     await sql`update menu_items set sold_out = ${data.soldOut} where id = ${data.id}`;
+    invalidatePublicShopCache();
     return { ok: true };
   });
 
@@ -633,6 +711,7 @@ export const setShopFlags = createServerFn({ method: "POST" })
     if (typeof data.renovating === "boolean") {
       await sql`update shop_settings set renovating = ${data.renovating}, updated_at = now() where id = 1`;
     }
+    invalidatePublicShopCache();
     return { ok: true };
   });
 
@@ -683,6 +762,7 @@ export const upsertMenuItem = createServerFn({ method: "POST" })
         subgroup,
       ],
     );
+    invalidatePublicShopCache();
     return { ok: true };
   });
 
@@ -692,6 +772,7 @@ export const deleteMenuItem = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const sql = await getSql();
     await sql`delete from menu_items where id = ${data.id}`;
+    invalidatePublicShopCache();
     return { ok: true };
   });
 

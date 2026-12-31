@@ -9,7 +9,9 @@ import {
 import type { LoyaltyProfile } from "./loyalty";
 import {
   deleteMenuItem as apiDeleteItem,
+  getPublicShopSnapshot,
   getShopSnapshot,
+  getTrackedOrders,
   markOrderCollected,
   placeCounterOrder as apiPlaceCounter,
   placeShopOrder,
@@ -46,6 +48,8 @@ type ShopState = {
   setAccount: (a: Account | null) => void;
   setMyOrderNo: (n: number | null) => void;
   refresh: () => Promise<void>;
+  refreshPublic: () => Promise<void>;
+  refreshTracked: () => Promise<void>;
   refreshAccount: () => Promise<void>;
   setClubOptIn: (optedIn: boolean, displayName?: string) => Promise<void>;
   saveName: (displayName: string) => Promise<void>;
@@ -101,6 +105,33 @@ export const useShop = create<ShopState>()(
           set({ ready: true });
         }
       },
+      refreshPublic: async () => {
+        try {
+          const snap = await getPublicShopSnapshot();
+          set({
+            menu: snap.menu,
+            shopOpen: snap.shopOpen,
+            specialsPaused: snap.specialsPaused,
+            renovating: snap.renovating,
+            ready: true,
+          });
+        } catch {
+          set({ ready: true });
+        }
+      },
+      refreshTracked: async () => {
+        const nos = get().myOrderNos;
+        if (nos.length === 0) {
+          set({ orders: [] });
+          return;
+        }
+        try {
+          const orders = await getTrackedOrders({ data: { nos } });
+          set({ orders });
+        } catch {
+          /* keep the last known tickets */
+        }
+      },
       refreshAccount: async () => {
         try {
           const [loyalty, mine] = await Promise.all([
@@ -140,7 +171,8 @@ export const useShop = create<ShopState>()(
           myOrderNos: nos,
           orders: [order, ...get().orders.filter((x) => x.no !== order.no)],
         });
-        await get().refresh();
+        await get().refreshPublic();
+        await get().refreshTracked();
         await get().refreshAccount();
         return order.no;
       },

@@ -16,17 +16,26 @@ import {
   type StaffSession,
 } from "@/lib/staff";
 import { useShop } from "@/lib/store";
+import { useVisibleRefresh } from "@/lib/use-visible-refresh";
 
-export function ShopLive({ children }: { children: ReactNode }) {
+export const STAFF_POLL_MS = {
+  kitchen: 30_000,
+  office: 60_000,
+  counter: 30_000,
+} as const;
+
+export function ShopLive({
+  children,
+  intervalMs = STAFF_POLL_MS.kitchen,
+  paused = false,
+}: {
+  children: ReactNode;
+  intervalMs?: number;
+  paused?: boolean;
+}) {
   const refresh = useShop((s) => s.refresh);
   const shopReady = useShop((s) => s.ready);
-  useEffect(() => {
-    void refresh();
-    const t = window.setInterval(() => {
-      void useShop.getState().refresh();
-    }, 2000);
-    return () => window.clearInterval(t);
-  }, [refresh]);
+  useVisibleRefresh(refresh, intervalMs, !paused);
   if (!shopReady) return <Splash />;
   return <>{children}</>;
 }
@@ -38,6 +47,7 @@ export function StaffGate({
   children,
   eitherStaff = false,
   pin = false,
+  pollMs = STAFF_POLL_MS.kitchen,
 }: {
   role: StaffRole;
   title: string;
@@ -45,6 +55,7 @@ export function StaffGate({
   children: ReactNode;
   eitherStaff?: boolean;
   pin?: boolean;
+  pollMs?: number;
 }) {
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState<StaffSession | null>(null);
@@ -203,7 +214,7 @@ export function StaffGate({
         </button>
       </div>
       <div className="min-h-0 flex-1">
-        <ShopLive>{children}</ShopLive>
+        <ShopLive intervalMs={pollMs}>{children}</ShopLive>
       </div>
     </div>
   );

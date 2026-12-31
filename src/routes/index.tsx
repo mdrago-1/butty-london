@@ -1,6 +1,7 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { Landing } from "@/components/landing";
 import { getPublicMenu } from "@/lib/shop-api";
+import { PUBLIC_PAGE_HEADERS } from "@/lib/public-cache";
 import { menuJsonLd, type MenuOfferSource } from "@/lib/venue";
 
 type Search = { view?: string };
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/")({
     if (typeof raw.view === "string") return { view: raw.view };
     return {};
   },
+  headers: () => PUBLIC_PAGE_HEADERS,
   loader: async (): Promise<MenuOfferSource> => {
     try {
       return await getPublicMenu();
