@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight,
   ChefHat,
@@ -9,7 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { Logo, Splash } from "@/components/logo";
-import { ShopLive } from "@/components/staff-gate";
+import { STAFF_POLL_MS } from "@/components/staff-gate";
 import { inpStyle } from "@/components/bits";
 import { cn } from "@/lib/cn";
 import {
@@ -41,9 +41,12 @@ import {
   type TillRole,
 } from "@/lib/staff";
 import { useShop } from "@/lib/store";
+import { useVisibleRefresh } from "@/lib/use-visible-refresh";
 import type { Order } from "@/lib/types";
 
 const IDLE_MS = 90_000;
+const PUBLIC_MENU_REFRESH_MS = 20 * 60 * 1000;
+const ROSTER_POLL_MS = 60_000;
 
 export function TillShell({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -60,6 +63,9 @@ export function TillShell({ children }: { children: ReactNode }) {
   const [voiding, setVoiding] = useState<Order | null>(null);
   const [clockErr, setClockErr] = useState<string | null>(null);
   const lastActive = useRef(Date.now());
+  const refreshPublic = useShop((s) => s.refreshPublic);
+  const refreshShop = useShop((s) => s.refresh);
+  const shopReady = useShop((s) => s.ready);
 
   const operator = session?.employeeId
     ? {
@@ -71,7 +77,7 @@ export function TillShell({ children }: { children: ReactNode }) {
       }
     : null;
 
-  const load = async () => {
+  const load = useCallback(async () => {
     const [s, people] = await Promise.all([
       getStaffSession(),
       listTillRoster(),
@@ -79,26 +85,29 @@ export function TillShell({ children }: { children: ReactNode }) {
     setSession(s);
     setRoster(people);
     return s;
-  };
+  }, []);
 
   useEffect(() => {
     let live = true;
-    void load().then(() => {
+    void Promise.all([load(), refreshPublic()]).then(() => {
       if (live) setReady(true);
     });
-    const t = window.setInterval(() => {
-      void load();
-    }, 5000);
     return () => {
       live = false;
-      window.clearInterval(t);
     };
-  }, []);
+  }, [load, refreshPublic]);
 
   const padOpen =
     !!operator && !locked && !switching && !totals && !clockOutUi;
+  const tillLive = !!operator && !locked;
   const onShift = roster.filter((p) => p.onShift);
   const canTeam = !!operator && padOpen && canManageTeam(operator.tillRole);
+
+  useVisibleRefresh(refreshPublic, PUBLIC_MENU_REFRESH_MS, tillLive);
+  useVisibleRefresh(refreshShop, STAFF_POLL_MS.counter, tillLive);
+  useVisibleRefresh(() => {
+    void load();
+  }, ROSTER_POLL_MS, tillLive);
 
   useEffect(() => {
     if (!padOpen) return;
@@ -132,6 +141,7 @@ export function TillShell({ children }: { children: ReactNode }) {
     setClockOutUi(null);
     setTeamOpen(false);
     setRoster(await listTillRoster());
+    await refreshShop();
   };
 
   const startClockOut = () => {
@@ -161,7 +171,7 @@ export function TillShell({ children }: { children: ReactNode }) {
     }
   };
 
-  if (!ready) return <Splash />;
+  if (!ready || !shopReady) return <Splash />;
 
   const showNames = !operator || switching;
   const showLock =
@@ -171,7 +181,6 @@ export function TillShell({ children }: { children: ReactNode }) {
     !padOpen || !!totals || showNames || showLock || showPin || !!clockOutUi;
 
   return (
-    <ShopLive>
     <div className="flex min-h-dvh flex-col bg-butty-yellow font-sans text-butty-ink">
       <TillHeader
         operator={operator}
@@ -307,7 +316,6 @@ export function TillShell({ children }: { children: ReactNode }) {
         />
       )}
     </div>
-    </ShopLive>
   );
 }
 

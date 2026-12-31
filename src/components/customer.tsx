@@ -23,6 +23,7 @@ import {
 import { STAMPS_FOR_REWARD } from "@/lib/loyalty";
 import { STAGE_BG, STAGE_TEXT, STAGES } from "@/lib/stages";
 import { useShop } from "@/lib/store";
+import { useVisibleRefresh } from "@/lib/use-visible-refresh";
 import type { MenuItem, Order, OrderLine, ReorderNote } from "@/lib/types";
 
 type View = "menu" | "customise" | "checkout" | "tracking" | "account" | "paying" | "privacy";
@@ -43,10 +44,12 @@ export function Customer() {
   const setMyOrderNo = useShop((s) => s.setMyOrderNo);
   const placeOrder = useShop((s) => s.placeOrder);
   const refreshAccount = useShop((s) => s.refreshAccount);
+  const refreshTracked = useShop((s) => s.refreshTracked);
   const setClubOptIn = useShop((s) => s.setClubOptIn);
   const saveName = useShop((s) => s.saveName);
 
-  const myOrder = orders.find((o) => o.no === myOrderNo);
+  const trackedOrders = user ? mine : orders;
+  const myOrder = trackedOrders.find((o) => o.no === myOrderNo);
   const [cart, setCart] = useState<OrderLine[]>([]);
   const [view, setView] = useState<View>(myOrder ? "tracking" : "menu");
   const [editing, setEditing] = useState<MenuItem | null>(null);
@@ -60,6 +63,17 @@ export function Customer() {
   useEffect(() => {
     if (!isPending && user) void refreshAccount();
   }, [user, isPending, refreshAccount]);
+
+  useEffect(() => {
+    if (!isPending && !user && myOrderNos.length > 0) void refreshTracked();
+  }, [user, isPending, myOrderNos.length, refreshTracked]);
+
+  const liveTicket = !!myOrder && !myOrder.collected;
+  useVisibleRefresh(
+    user ? refreshAccount : refreshTracked,
+    30_000,
+    liveTicket,
+  );
 
   useEffect(() => {
     if (name) return;

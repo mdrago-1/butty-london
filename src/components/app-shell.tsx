@@ -1,19 +1,15 @@
-import { useEffect } from "react";
 import { Customer } from "@/components/customer";
 import { Splash } from "@/components/logo";
 import { useShop } from "@/lib/store";
+import { useVisibleRefresh } from "@/lib/use-visible-refresh";
+
+const PUBLIC_MENU_REFRESH_MS = 20 * 60 * 1000;
 
 export function AppShell() {
-  const refresh = useShop((s) => s.refresh);
+  const refreshPublic = useShop((s) => s.refreshPublic);
   const ready = useShop((s) => s.ready);
 
-  useEffect(() => {
-    void refresh();
-    const t = window.setInterval(() => {
-      void useShop.getState().refresh();
-    }, 2000);
-    return () => window.clearInterval(t);
-  }, [refresh]);
+  useVisibleRefresh(refreshPublic, PUBLIC_MENU_REFRESH_MS);
 
   if (!ready) return <Splash />;
 
