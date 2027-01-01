@@ -9,6 +9,7 @@ import {
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { inpStyle, PrimaryButton } from "@/components/bits";
 import { Logo } from "@/components/logo";
+import { OrderAheadBanner } from "@/components/order-ahead-banner";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/login")({
@@ -76,8 +77,9 @@ function Login() {
   };
 
   return (
-    <main className="min-h-dvh bg-butty-yellow px-4 py-8">
-      <div className="mx-auto w-full max-w-[420px]">
+    <main className="min-h-dvh bg-butty-yellow">
+      <OrderAheadBanner />
+      <div className="mx-auto w-full max-w-[420px] px-4 py-8">
         <Logo size={40} />
         <div className="mt-6 rounded-[22px] border-[3px] border-butty-ink bg-butty-paper p-5 shadow-[4px_4px_0_var(--color-butty-ink)]">
           <h1 className="m-0 font-display text-2xl leading-none">Sign in</h1>
