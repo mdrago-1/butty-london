@@ -1,9 +1,11 @@
-import { Link } from "@tanstack/react-router";
-import { Navigation, Utensils } from "lucide-react";
+import { Navigation, ShoppingBag } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { getOrderAheadUrl } from "@/lib/order-ahead";
 import { SHOP_MAPS_DIR } from "@/lib/venue";
 
 export function Landing() {
+  const orderAheadUrl = getOrderAheadUrl();
+
   return (
     <div className="min-h-dvh bg-butty-yellow text-butty-ink md:grid md:place-items-center">
       <main className="mx-auto w-full max-w-[440px] px-5 pt-9 pb-28">
@@ -16,7 +18,9 @@ export function Landing() {
             Saturday and Sunday 9am–4pm
           </span>
           <span className="mt-1 block font-semibold text-butty-muted">
-            Online ordering coming soon
+            {orderAheadUrl
+              ? "Order ahead for collection"
+              : "Order at the counter"}
           </span>
         </p>
         <section className="mt-5 rounded-[18px] border-[3px] border-butty-ink bg-butty-paper px-5 py-5 shadow-[4px_4px_0_var(--color-butty-ink)]">
@@ -29,6 +33,17 @@ export function Landing() {
             every morning. Come hungry to 19 Replingham Road, Southfields, SW18
             5LT.
           </p>
+          {orderAheadUrl && (
+            <a
+              href={orderAheadUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 flex min-h-12 items-center justify-center gap-2 rounded-[12px] bg-butty-red px-4 py-3 text-base font-bold text-butty-cream no-underline shadow-[0_4px_0_var(--color-butty-red-deep)]"
+            >
+              <ShoppingBag size={18} aria-hidden />
+              Order ahead
+            </a>
+          )}
           <a
             href="https://www.instagram.com/buttyandco_/"
             target="_blank"
@@ -43,7 +58,13 @@ export function Landing() {
         aria-label="Shop"
         className="fixed inset-x-0 bottom-0 z-30 border-t-[3px] border-butty-ink bg-butty-paper pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="mx-auto grid max-w-[440px] grid-cols-2">
+        <div
+          className={
+            orderAheadUrl
+              ? "mx-auto grid max-w-[440px] grid-cols-2"
+              : "mx-auto grid max-w-[440px] grid-cols-1"
+          }
+        >
           <a
             href={SHOP_MAPS_DIR}
             target="_blank"
@@ -53,13 +74,17 @@ export function Landing() {
             <Navigation size={18} aria-hidden />
             Directions
           </a>
-          <Link
-            to="/menu"
-            className="flex min-h-16 items-center justify-center gap-2 border-l-[3px] border-butty-ink text-base font-bold text-butty-ink no-underline"
-          >
-            <Utensils size={18} aria-hidden />
-            Menu
-          </Link>
+          {orderAheadUrl && (
+            <a
+              href={orderAheadUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-h-16 items-center justify-center gap-2 border-l-[3px] border-butty-ink text-base font-bold text-butty-ink no-underline"
+            >
+              <ShoppingBag size={18} aria-hidden />
+              Order ahead
+            </a>
+          )}
         </div>
       </nav>
     </div>

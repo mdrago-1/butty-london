@@ -6,10 +6,16 @@ Live site: [https://www.butty.london](https://www.butty.london)
 
 ## What it is
 
-- Customer menu, click-and-collect, Butty Club (buy 9 sandwiches, 10th free)
+- Public shop page at `/` with hours, address, and an **Order ahead** link once SumUp Order & Pay is configured
+- `/menu` redirects to the SumUp ordering URL when `VITE_ORDER_AHEAD_URL` is set, otherwise to `/`
 - Kitchen display: `/kitchen`
+- Counter till: `/counter`
 - Back office (menu, loyalty, shop flags): `/office`
-- Currently **Now open, online ordering coming soon** — switch online ordering on from back office → Shop
+- Staff screens keep the in-house menu, till, and Neon database.
+
+## Order ahead (SumUp)
+
+Set **`VITE_ORDER_AHEAD_URL`** to the SumUp Order & Pay URL, then rebuild/redeploy. You can also paste the same URL into `ORDER_AHEAD_URL` in `src/lib/order-ahead.ts`. While both are empty, the Order ahead button is hidden and `/menu` goes to the home page.
 
 Stack: TanStack Start, React 19, Tailwind v4, Neon Postgres in production, PGLite in local preview.
 

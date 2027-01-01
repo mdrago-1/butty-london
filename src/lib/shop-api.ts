@@ -153,17 +153,6 @@ export type ShopSnapshot = PublicShopSnapshot & {
   orders: Order[];
 };
 
-export type PublicMenu = {
-  renovating: boolean;
-  items: {
-    section: string;
-    name: string;
-    desc: string;
-    price: number;
-    soldOut: boolean;
-  }[];
-};
-
 const publicShopCache = createTtlCache<PublicShopSnapshot>(
   PUBLIC_SHOP_CACHE_SECONDS * 1000,
 );
@@ -249,23 +238,6 @@ async function attachLines(orderRows: OrderRow[]): Promise<Order[]> {
   }
   return orderRows.map((o) => rowToOrder(o, linesByOrder.get(o.id) ?? []));
 }
-
-export const getPublicMenu = createServerFn({ method: "GET" }).handler(
-  async (): Promise<PublicMenu> => {
-    await setPublicCacheHeaders();
-    const snap = await loadPublicShopSnapshot();
-    return {
-      renovating: snap.renovating,
-      items: snap.menu.map((item) => ({
-        section: item.section,
-        name: item.name,
-        desc: item.desc,
-        price: item.price,
-        soldOut: item.soldOut,
-      })),
-    };
-  },
-);
 
 export const getPublicShopSnapshot = createServerFn({ method: "GET" }).handler(
   async (): Promise<PublicShopSnapshot> => {
